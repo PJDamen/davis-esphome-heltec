@@ -65,8 +65,4 @@ This is the YAML that finally found the solution. It is a diagnostic tool, not f
 
 On my ISS the test gave `CRC OK` only at -20 kHz.
 
-## Status
 
-Works indoors. Still to test: wind cups and rain bucket, outdoor placement, Home Assistant and Weather Underground.
-
-License: GPL-3.0.
