@@ -51,6 +51,20 @@ globals:
     type: float
     initial_value: '0.0'
 
+  # Highest wind speed in the current 10-minute window and the direction at that moment
+  - id: gust_max_ms
+    type: float
+    initial_value: '-1.0'
+
+  # Rain storm: rain since the start of the storm; a storm ends after 24 h without rain
+  - id: storm_mm
+    type: float
+    initial_value: '0.0'
+
+  - id: storm_last_rain_ms
+    type: uint32_t
+    initial_value: '0'
+
   # --------------------------------------------------
   # Davis EU frequency hopping state
   #
@@ -372,6 +386,14 @@ sx126x:
                 wind_ms
               );
 
+              // Direction of high speed: direction in the packet with the highest speed of this 10 min window
+              if (wind_ms >= id(gust_max_ms)) {
+                id(gust_max_ms) = wind_ms;
+                float high_dir = d[2] * (360.0f / 255.0f);
+                if (high_dir >= 0.0f && high_dir <= 360.0f)
+                  id(davis_high_speed_dir)->publish_state(high_dir);
+              }
+
               if (std::isnan(
                     id(davis_windgust).state)) {
 
@@ -621,6 +643,15 @@ sx126x:
                   id(rain_total_mm) +=
                       delta * 0.2f;
 
+                  // Storm: starts again if the last rain was more than 24 h ago
+                  uint32_t now_ms = millis();
+                  if (id(storm_last_rain_ms) == 0 ||
+                      (now_ms - id(storm_last_rain_ms)) > 86400000UL)
+                    id(storm_mm) = 0.0f;
+                  id(storm_mm) += delta * 0.2f;
+                  id(storm_last_rain_ms) = now_ms;
+                  id(davis_rain_storm)->publish_state(id(storm_mm));
+
                   id(davis_rain)
                     ->publish_state(
                       id(rain_total_mm)
@@ -790,6 +821,23 @@ interval:
   # miss = no usable packet detected in the receive window
   # --------------------------------------------------
 
+  # Start a new 10 minute window for the direction of high speed
+  - interval: 10min
+    then:
+      - lambda: |-
+          id(gust_max_ms) = -1.0f;
+
+  # End a rain storm after 24 h without rain
+  - interval: 60s
+    then:
+      - lambda: |-
+          if (id(storm_last_rain_ms) != 0 &&
+              (millis() - id(storm_last_rain_ms)) > 86400000UL) {
+            id(storm_mm) = 0.0f;
+            id(storm_last_rain_ms) = 0;
+            id(davis_rain_storm)->publish_state(0.0f);
+          }
+
   - interval: 60s
     then:
       - lambda: |-
@@ -905,6 +953,14 @@ sensor:
           send_every: 1
 
   - platform: template
+    name: "Davis Direction of High Speed"
+    id: davis_high_speed_dir
+    unit_of_measurement: "°"
+    accuracy_decimals: 0
+    icon: mdi:weather-windy
+    update_interval: never
+
+  - platform: template
     name: "Davis Wind Direction Degrees"
     id: davis_wind_dir_deg
     unit_of_measurement: "°"
@@ -949,6 +1005,16 @@ sensor:
 
 
   - platform: template
+    name: "Davis Rain Storm"
+    id: davis_rain_storm
+    unit_of_measurement: "mm"
+    device_class: precipitation
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: mdi:weather-pouring
+    update_interval: never
+
+  - platform: template
     name: "Davis Rain Rate"
     id: davis_rain_rate
     unit_of_measurement: "mm/h"
@@ -982,6 +1048,25 @@ sensor:
       const float a = 17.62, b = 243.12;  // Magnus formula
       float g = logf(id(davis_hum).state / 100.0f) + (a * id(davis_temp).state) / (b + id(davis_temp).state);
       return (b * g) / (a - g);
+
+  - platform: template
+    name: "Davis Heat Index"
+    id: davis_heat_index
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 10s
+    lambda: |-
+      if (isnan(id(davis_temp).state) || isnan(id(davis_hum).state)) return NAN;
+      float t = id(davis_temp).state * 9.0f / 5.0f + 32.0f;  // °F
+      float r = id(davis_hum).state;
+      // Rothfusz regression (NWS), only valid from about 80 °F (26.7 °C)
+      if (t < 80.0f) return id(davis_temp).state;
+      float hi = -42.379f + 2.04901523f * t + 10.14333127f * r - 0.22475541f * t * r
+                 - 0.00683783f * t * t - 0.05481717f * r * r + 0.00122874f * t * t * r
+                 + 0.00085282f * t * r * r - 0.00000199f * t * t * r * r;
+      return (hi - 32.0f) * 5.0f / 9.0f;
 
   - platform: template
     name: "Davis Wind Chill"
