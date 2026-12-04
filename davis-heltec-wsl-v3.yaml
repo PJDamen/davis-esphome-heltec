@@ -976,7 +976,7 @@ sensor:
     device_class: temperature
     state_class: measurement
     accuracy_decimals: 1
-    update_interval: 30s
+    update_interval: 10s
     lambda: |-
       if (isnan(id(davis_temp).state) || isnan(id(davis_hum).state) || id(davis_hum).state <= 0) return NAN;
       const float a = 17.62, b = 243.12;  // Magnus formula
@@ -990,7 +990,7 @@ sensor:
     device_class: temperature
     state_class: measurement
     accuracy_decimals: 1
-    update_interval: 30s
+    update_interval: 10s
     lambda: |-
       if (isnan(id(davis_temp).state) || isnan(id(davis_wind_speed).state)) return NAN;
       float t = id(davis_temp).state;
