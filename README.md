@@ -12,7 +12,15 @@ Based on the CC1101 project by [sylvilaurelin](https://github.com/sylvilaurelin/
 | JCG402LR-1 868 MHz antenna, SMA | JCG402LR-1 |
 | Heltec Wireless Stick Lite V3, ESP32-S3, SX1262 LoRa 868 MHz | HTIT-WSL-HF_V3 |
 
-The board has two uFL connectors. Put the LoRa antenna on the upper one (on the USB-C side); the other one is for wifi/BLE.
+## Setting up the hardware (no soldering)
+
+Everything clicks or screws together, so no soldering is needed.
+
+1. **Attach the SMA cable to the board.** Press the small uFL plug on the end of the SMA-to-uFL cable straight onto the LoRa uFL connector of the Heltec board. The board has two uFL connectors: use the upper one (on the USB-C side). The other one is for wifi/BLE. Press down firmly and evenly until it clicks; the plug is small and easy to damage, so do not wiggle it.
+2. **Screw the antenna onto the other end.** The SMA end of the cable has a threaded female connector. Screw the JCG402LR-1 antenna onto it by hand until it is snug, without using tools. Always connect the antenna before powering the board, so the radio never runs without a load.
+3. **Place it and power it.** Put the antenna upright and a few centimetres away from the board and other electronics, then connect the board to USB-C for flashing and power. Only after this step, continue with the software below.
+
+For the first tests, keep the Davis ISS 20-30 cm from the antenna. Once everything works, move the sensor to its final place and check the reception.
 
 ## Key finding: frequency offset
 
