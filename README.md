@@ -1,44 +1,72 @@
 # davis-esphome-heltec
 
-ESPHome-ontvanger voor de Davis Vantage Vue **6357OV** (EU, 868 MHz) op een **Heltec Wireless Stick Lite V3** (ESP32-S3 + SX1262). Direct naar Home Assistant, zonder console of WeatherLink Live.
+ESPHome receiver for the Davis Vantage Vue **6357OV** (EU, 868 MHz) on a **Heltec Wireless Stick Lite V3** (ESP32-S3 + SX1262). Connects directly to Home Assistant, with no console or WeatherLink Live.
 
-Gebaseerd op het CC1101-project van [sylvilaurelin](https://github.com/sylvilaurelin/Davis_Vantage_p2plus_EspHome), omgezet naar de SX1262 (`sx126x`-component, FSK).
+Based on the CC1101 project by [sylvilaurelin](https://github.com/sylvilaurelin/Davis_Vantage_p2plus_EspHome), converted to the SX1262 (`sx126x` component, FSK).
 
-## Onderdelen 
+## Parts
 
 | Product | Model |
 |---|---|
-| SMA Female naar IPEX-uFL Female kabel, 10 cm | SMAF-UFLF-CABLE |
-| JCG402LR-1 868 MHz antenne, SMA | JCG402LR-1 |
+| SMA female to IPEX-uFL female cable, 10 cm | SMAF-UFLF-CABLE |
+| JCG402LR-1 868 MHz antenna, SMA | JCG402LR-1 |
 | Heltec Wireless Stick Lite V3, ESP32-S3, SX1262 LoRa 868 MHz | HTIT-WSL-HF_V3 |
 
-De LoRa-antenne gaat op de bovenste uFL-connector van het bord (aan de kant van de USB-C, de andere is voor wifi/BLE).
+The board has two uFL connectors. Put the LoRa antenna on the upper one (on the USB-C side); the other one is for wifi/BLE.
 
-## Belangrijkste bevinding: frequentie-offset
+## Key finding: frequency offset
 
-De ISS zendt bij mij ongeveer **20 kHz onder** de nominale Davis-kanalen en de SX1262 heeft geen AFC (de CC1101 wel). Daarom staan alle frequenties in de YAML 20 kHz lager (`868297250` Hz start, en de hop-tabellen). Bevestigd op hardware: 20/20 pakketten in de eerste minuut, 0 CRC-fouten. Is je eigen ISS anders afgesteld, test dan andere offsets (±10 kHz stappen; het werkvenster is ongeveer ±9 kHz).
+My ISS transmits about **20 kHz below** the nominal Davis channels, and the SX1262 has no AFC (the CC1101 does). Without correction the bits are mis-sliced and no packet passes the CRC. Therefore all frequencies in the YAML are 20 kHz lower (`868297250` Hz start frequency and both hop tables).
 
-## Instellingen voor dit bord
+Confirmed on hardware: 20/20 packets in the first minute, 0 CRC errors. The working window is only about ±9 kHz (the FSK deviation): with my ISS, -10 kHz and -30 kHz failed and -20 kHz worked.
 
-| Instelling | Waarde |
+Your own ISS may be off by a different amount. If you receive nothing, run the offset test below first.
+
+## Settings for this board
+
+| Setting | Value |
 |---|---|
 | SPI clk / miso / mosi | GPIO9 / 11 / 10 |
 | NSS, RST, BUSY, DIO1 | GPIO8, 12, 13, 14 |
 | `rf_switch` | true |
 | `tcxo_voltage` | 1_8V |
-| Modulatie | FSK, 19200 baud, deviation 9,5 kHz, sync 0xCB89, 10 byte |
-| `preamble_detect` | 0 (alleen sync-woord) |
+| Modulation | FSK, 19200 baud, deviation 9.5 kHz, sync 0xCB89, 10 bytes |
+| `preamble_detect` | 0 (sync word only) |
 
-## Gebruik
+## Usage
 
-1. Kopieer `secrets.example.yaml` naar `secrets.yaml` en vul in.
-2. Open `davis-heltec-wsl-v3.yaml` in ESPHome (getest met 2026.11).
-3. Flash via USB, daarna OTA.
+1. Copy `secrets.example.yaml` to `secrets.yaml` and fill it in.
+2. Open `davis-heltec-wsl-v3.yaml` in ESPHome (tested with 2026.11).
+3. Flash over USB, then OTA.
 
-Sensoren: temperatuur, luchtvochtigheid, windsnelheid, windstoot, windrichting (tekst en graden), regen totaal en regenintensiteit, RSSI, batterij. De 6357OV heeft geen UV, zonnestraling of bliksemsensor.
+Sensors: temperature, humidity, wind speed, wind gust, wind direction (text and degrees), rain total and rain rate, RSSI, battery. The 6357OV has no UV, solar radiation or lightning sensor.
+
+The log is quiet at `INFO` (a summary line per minute). Per-packet details are at `DEBUG`: set `logger: level: DEBUG` temporarily to see every received packet.
+
+## Offset test: when and how to use `tools/davis-offset-test.yaml`
+
+This is the YAML that finally found the solution. It is a diagnostic tool, not for permanent use.
+
+**When to use it**
+- The main YAML flashes and runs, but you see no valid packets (`DAVIS_STATS` shows 0/0 and no `VALID PACKET` lines).
+- Raw noise packets show up at DEBUG level, but none has a valid CRC.
+- Your ISS may transmit off-frequency, or you use a different SX1262 board.
+
+**How to use it**
+1. Put the Davis ISS 20-30 cm from the antenna, powered and transmitting.
+2. Flash `tools/davis-offset-test.yaml` (it uses the same device name, so it can replace your config temporarily).
+3. Let it run for at least 5 minutes. It steps the centre frequency through 0, ±10, ±20, ±30 and ±40 kHz around 868.317250 MHz, 27 seconds per step.
+4. Watch the log for these tags:
+   - `VARIANT`: which offset is currently active.
+   - `TEST ... CRC OK!`: a valid Davis packet. The variant number tells you the offset that works.
+   - `STRONG`: a strong signal without a valid CRC, which means you are close but not inside the working window.
+5. Shift every frequency in `davis-heltec-wsl-v3.yaml` by that offset: the `frequency:` option and both hop tables in the lambdas (nominal channels are 868.077250, 868.317250, 868.557250, 868.197250 and 868.437250 MHz). Reflash the main YAML.
+6. If packets drop out later (for example after outdoor placement or temperature changes), repeat the test, or try offsets in 5 kHz steps around the working value.
+
+On my ISS the test gave `CRC OK` only at -20 kHz.
 
 ## Status
 
-Werkt binnen. Nog te testen: windkopjes en regenbak, buitenopstelling, Home Assistant en Weather Underground.
+Works indoors. Still to test: wind cups and rain bucket, outdoor placement, Home Assistant and Weather Underground.
 
-Licentie: GPL-3.0.
+License: GPL-3.0.

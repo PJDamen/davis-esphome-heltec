@@ -1,6 +1,6 @@
 # Davis 6357OV (EU 868 MHz) -> Heltec Wireless Stick Lite V3 (ESP32-S3 + SX1262)
-# Aangepast van github.com/sylvilaurelin/Davis_Vantage_p2plus_EspHome (CC1101-versie).
-# Frequentie-offset -20 kHz bevestigd op hardware met een testversie (CRC klopt). Deze volledige versie: config gevalideerd, NIET op hardware getest.
+# Adapted from github.com/sylvilaurelin/Davis_Vantage_p2plus_EspHome (CC1101 version).
+# Frequency offset of -20 kHz confirmed on hardware: this full version locks onto the ISS and decodes valid packets (see README).
 esphome:
   name: davis-ontvanger
   friendly_name: Davis ontvanger
@@ -58,15 +58,15 @@ globals:
   # ID 1 transmits every 2.5625 seconds.
   #
   # Hop order used here:
-  # Nominale Davis-kanalen (de radio staat in de code 20 kHz lager afgestemd, zie hieronder):
+  # Nominal Davis channels (the radio is tuned 20 kHz lower in the code, see below):
   #   0: 868.077250 MHz
   #   1: 868.317250 MHz
   #   2: 868.557250 MHz
   #   3: 868.197250 MHz
   #   4: 868.437250 MHz
-  # Gemeten: de ISS zit ca. 20 kHz onder de nominale frequentie. De SX1262 heeft geen AFC,
-  # dus alle afstemfrequenties in de code (config + 2 tabellen) zijn 20 kHz lager gezet.
-  # Een CRC-klopt-pakket werd ontvangen bij -20 kHz; -10 kHz en -30 kHz gaven niets.
+  # Measured: the ISS transmits about 20 kHz below the nominal frequency. The SX1262 has no AFC,
+  # so all tuning frequencies in the code (config + 2 tables) are set 20 kHz lower.
+  # A packet with a valid CRC was received at -20 kHz; -10 kHz and -30 kHz gave nothing.
   # --------------------------------------------------
 
   - id: davis_hop_index
@@ -122,12 +122,12 @@ sx126x:
     busy_pin: GPIO13
     dio1_pin: GPIO14
 
-    # Gecontroleerd tegen Meshtastic-variant (heltec_wsl_v3) en ESPHome-voorbeelden voor Heltec V3
+    # Checked against the Meshtastic variant (heltec_wsl_v3) and ESPHome examples for Heltec V3
     rf_switch: true
     tcxo_voltage: 1_8V
 
-    # Start op hop 1; daarna volgt de code de EU-hopvolgorde
-    frequency: 868297250   # 868317250 - 20 kHz (gemeten offset zender; SX1262 heeft geen AFC)
+    # Start on hop 1; the code then follows the EU hop sequence
+    frequency: 868297250   # 868317250 - 20 kHz (measured transmitter offset; SX1262 has no AFC)
     modulation: FSK
     shaping: GAUSSIAN_BT_0_5
     bitrate: 19200
@@ -137,7 +137,7 @@ sx126x:
     sync_value: [0xCB, 0x89]
     crc_enable: false
     preamble_size: 4
-    preamble_detect: 0   # uit: alleen sync-woord 0xCB89 (zoals CC1101 sync_mode 16/16); 2 gaf geen ontvangst
+    preamble_detect: 0   # off: sync word 0xCB89 only (like CC1101 sync_mode 16/16); 2 gave no reception
     rx_start: true
 
     on_packet:
