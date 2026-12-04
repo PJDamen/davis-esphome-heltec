@@ -968,6 +968,38 @@ sensor:
     accuracy_decimals: 1
     update_interval: never
 
+  # Calculated by the receiver (the Davis console does this itself, the ISS does not send it)
+  - platform: template
+    name: "Davis Dew Point"
+    id: davis_dew_point
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(davis_temp).state) || isnan(id(davis_hum).state) || id(davis_hum).state <= 0) return NAN;
+      const float a = 17.62, b = 243.12;  // Magnus formula
+      float g = logf(id(davis_hum).state / 100.0f) + (a * id(davis_temp).state) / (b + id(davis_temp).state);
+      return (b * g) / (a - g);
+
+  - platform: template
+    name: "Davis Wind Chill"
+    id: davis_wind_chill
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(davis_temp).state) || isnan(id(davis_wind_speed).state)) return NAN;
+      float t = id(davis_temp).state;
+      float v = id(davis_wind_speed).state * 3.6f;  // m/s -> km/h
+      // Environment Canada formula, only valid up to 10 °C and above 4.8 km/h
+      if (t > 10.0f || v <= 4.8f) return t;
+      float vp = powf(v, 0.16f);
+      return 13.12f + 0.6215f * t - 11.37f * vp + 0.3965f * t * vp;
+
 text_sensor:
 
   - platform: template
