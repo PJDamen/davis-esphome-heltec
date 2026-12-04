@@ -4,7 +4,7 @@ ESPHome-ontvanger voor de Davis Vantage Vue **6357OV** (EU, 868 MHz) op een **He
 
 Gebaseerd op het CC1101-project van [sylvilaurelin](https://github.com/sylvilaurelin/Davis_Vantage_p2plus_EspHome), omgezet naar de SX1262 (`sx126x`-component, FSK).
 
-## Bestelling TinyTronics
+## Onderdelen 
 
 | Product | Model |
 |---|---|
@@ -12,7 +12,7 @@ Gebaseerd op het CC1101-project van [sylvilaurelin](https://github.com/sylvilaur
 | JCG402LR-1 868 MHz antenne, SMA | JCG402LR-1 |
 | Heltec Wireless Stick Lite V3, ESP32-S3, SX1262 LoRa 868 MHz | HTIT-WSL-HF_V3 |
 
-De LoRa-antenne gaat op de bovenste uFL-connector van het bord (de andere is voor wifi/BLE).
+De LoRa-antenne gaat op de bovenste uFL-connector van het bord (aan de kant van de USB-C, de andere is voor wifi/BLE).
 
 ## Belangrijkste bevinding: frequentie-offset
 
