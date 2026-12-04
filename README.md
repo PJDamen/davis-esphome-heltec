@@ -30,6 +30,12 @@ Download on https://makerworld.com/nl/models/3747745-case-for-heltec-wireless-st
 
 Use M3 insert and bolts.
 
+![Case opened with the Heltec board, SMA cable and USB-C](images/case-open.jpg)
+
+![Case closed with the lid](images/case-lid.jpg)
+
+![Case with the external antenna attached](images/case-antenna.jpg)
+
 ## Key finding: frequency offset
 
 My ISS transmits about **20 kHz below** the nominal Davis channels, and the SX1262 has no AFC (the CC1101 does). Without correction the bits are mis-sliced and no packet passes the CRC. Therefore all frequencies in the YAML are 20 kHz lower (`868297250` Hz start frequency and both hop tables).
