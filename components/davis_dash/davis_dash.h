@@ -96,6 +96,7 @@ class DavisDash : public Component, public AsyncWebHandler {
   // --- 10-minute wind values (NAN when there is no data) ---
   float wind10_avg() const;
   float wind10_dir() const;
+  float last_dir_{NAN};
   float wind10_gust() const;
 
   // Value of a history series (scaled back) N minutes ago, NAN when unknown.

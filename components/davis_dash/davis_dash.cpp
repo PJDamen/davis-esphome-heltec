@@ -292,6 +292,8 @@ float DavisDash::rain_tips(uint8_t raw) {
 void DavisDash::wind_sample(float speed_ms, float dir_deg) {
   if (std::isnan(speed_ms))
     return;
+  if (!std::isnan(dir_deg))
+    this->last_dir_ = dir_deg;
   uint32_t minute = millis() / 60000 + 1;  // +1 so that minute 0 never equals the initial value
   WindBucket &b = this->wind_[minute % 10];
   if (b.minute != minute) {
@@ -332,7 +334,7 @@ float DavisDash::wind10_dir() const {
     }
   }
   if (fabsf(sx) < 0.01f && fabsf(sy) < 0.01f)
-    return NAN;
+    return this->last_dir_;  // windstil: laatste vaanrichting (NAN als nog nooit ontvangen)
   float deg = atan2f(sx, sy) * 180.0f / (float) M_PI;
   if (deg < 0)
     deg += 360.0f;
