@@ -33,7 +33,7 @@ logger:
 
 api:
   encryption:
-    key: !secret api_key
+    key: !secret api_key_weerstation
 
 ota:
   - platform: esphome
