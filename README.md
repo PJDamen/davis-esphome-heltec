@@ -57,11 +57,22 @@ Your own ISS may be off by a different amount. If you receive nothing, run the o
 
 ## Usage
 
-1. Copy `secrets.example.yaml` to `secrets.yaml` and fill it in.
-2. Open `davis-heltec-wsl-v3.yaml` in ESPHome (tested with 2026.11).
+1. Copy `secrets.example.yaml` to `secrets.yaml` and fill it in (incl. Weather Underground station ID/key and AWEKAS login; AWEKAS wants the MD5 hash of your password).
+2. Keep the `components/` folder next to the YAML (local external component `davis_dash`). Set `altitude_m` in `substitutions` to your altitude. Open `davis-heltec-wsl-v3.yaml` in ESPHome (tested with 2026.11).
 3. Flash over USB, then OTA.
 
 Sensors: temperature, humidity, wind speed, wind gust, wind direction (text and degrees), rain total and rain rate, RSSI, battery. The 6357OV has no UV, solar radiation or lightning sensor.
+
+### Extra features (v2)
+
+- Rain total survives reboot and power loss (flash, saved at most every 10 min and at shutdown); phantom-rain filter on the 7-bit tip counter.
+- Rain last hour / today / yesterday / week / month / year, 10-minute wind average, direction and gust.
+- Feels-like, VPD, cloud base; frost, fog and sultry warnings (own thresholds, see the YAML).
+- Pressure is the mean of the Sonoff pressure sensors from Home Assistant (edit the entity list), converted to sea level with `altitude_m`; 3 h change and weather trend.
+- Direct upload to Weather Underground and AWEKAS every 5 min from the ESP32. Do not also upload via Home Assistant to the same station.
+- Dashboard at `http://<device>/dash` (the stock ESPHome page stays at `/`): day (5 min), week (30 min), month (2 h) and year (1 day) graphs, kept in flash.
+
+Not compiled on every setup: verify with your own `esphome compile` first. The AWEKAS time zone (local vs UTC) is unverified; check the first upload.
 
 The log is quiet at `INFO` (a summary line per minute). Per-packet details are at `DEBUG`: set `logger: level: DEBUG` temporarily to see every received packet.
 

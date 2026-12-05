@@ -1,6 +1,21 @@
 # Davis 6357OV (EU 868 MHz) -> Heltec Wireless Stick Lite V3 (ESP32-S3 + SX1262)
 # Adapted from github.com/sylvilaurelin/Davis_Vantage_p2plus_EspHome (CC1101 version).
 # Frequency offset of -20 kHz confirmed on hardware: this full version locks onto the ISS and decodes valid packets (see README).
+substitutions:
+  # Station altitude in metres, for the sea-level pressure (QNH). Check yours (e.g. on a map site).
+  altitude_m: "0"
+  wu_station_id: !secret wu_station_id
+  wu_station_key: !secret wu_station_key
+  awekas_user: !secret awekas_user
+  awekas_md5: !secret awekas_md5
+  # Weather Underground / AWEKAS credentials live in secrets.yaml (see secrets.example.yaml)
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [davis_dash]
+
 esphome:
   name: davis-ontvanger
   friendly_name: Davis ontvanger
@@ -28,9 +43,56 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
 
+# ESPHome's own page stays on / ; the weather dashboard (davis_dash) is on /dash
 web_server:
   port: 80
   version: 3
+
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: Europe/Amsterdam
+
+http_request:
+  id: http_req
+  timeout: 15s
+  watchdog_timeout: 30s
+
+davis_dash:
+  id: dash
+  time_id: sntp_time
+  title: "Weerstation"
+  temperature: davis_temp
+  humidity: davis_hum
+  wind_speed: davis_wind_speed
+  wind_gust: davis_windgust
+  pressure: davis_pressure_sea
+  tiles:
+    - {sensor: davis_temp, label: "Temperatuur", unit_of_measurement: "°C", decimals: 1}
+    - {sensor: davis_feels_like, label: "Voelt als", unit_of_measurement: "°C", decimals: 1}
+    - {sensor: davis_dew_point, label: "Dauwpunt", unit_of_measurement: "°C", decimals: 1}
+    - {sensor: davis_hum, label: "Luchtvochtigheid", unit_of_measurement: "%", decimals: 0}
+    - {sensor: davis_vpd, label: "VPD", unit_of_measurement: "kPa", decimals: 2}
+    - {sensor: davis_cloud_base, label: "Wolkenbasis", unit_of_measurement: "m", decimals: 0}
+    - {sensor: davis_wind_speed, label: "Wind", unit_of_measurement: "m/s", decimals: 1}
+    - {sensor: davis_wind10_avg, label: "Wind 10 min", unit_of_measurement: "m/s", decimals: 1}
+    - {sensor: davis_wind10_gust, label: "Stoot 10 min", unit_of_measurement: "m/s", decimals: 1}
+    - {sensor: davis_rain_rate, label: "Regenintensiteit", unit_of_measurement: "mm/h", decimals: 1}
+    - {sensor: davis_rain_hour, label: "Regen laatste uur", unit_of_measurement: "mm", decimals: 1}
+    - {sensor: davis_rain_today, label: "Regen vandaag", unit_of_measurement: "mm", decimals: 1}
+    - {sensor: davis_rain_yesterday, label: "Regen gisteren", unit_of_measurement: "mm", decimals: 1}
+    - {sensor: davis_rain_week, label: "Regen week", unit_of_measurement: "mm", decimals: 1}
+    - {sensor: davis_rain_month, label: "Regen maand", unit_of_measurement: "mm", decimals: 1}
+    - {sensor: davis_rain_year, label: "Regen jaar", unit_of_measurement: "mm", decimals: 1}
+    - {sensor: davis_pressure_sea, label: "Luchtdruk (zeeniveau)", unit_of_measurement: "hPa", decimals: 1}
+    - {sensor: davis_pressure_change_3h, label: "Drukverloop 3 uur", unit_of_measurement: "hPa", decimals: 1}
+  text_tiles:
+    - {sensor: davis_wind_dir_combined, label: "Windrichting"}
+    - {sensor: davis_weather_trend, label: "Weertrend"}
+  warnings:
+    - {sensor: davis_frost, label: "Vorst"}
+    - {sensor: davis_fog, label: "Mist"}
+    - {sensor: davis_sultry, label: "Bloedheet"}
 
 spi:
   - id: spi_1
@@ -39,14 +101,6 @@ spi:
     mosi_pin: GPIO10
 
 globals:
-  - id: rain_count_prev
-    type: int
-    initial_value: '-1'
-
-  - id: rain_total_mm
-    type: float
-    initial_value: '0.0'
-
   - id: raw_wind_dir
     type: float
     initial_value: '0.0'
@@ -423,6 +477,10 @@ sx126x:
               id(davis_wind_dir_combined)->update();
             }
 
+            // 10-minute wind statistics (speed and direction of this packet)
+            if (wind_ms >= 0.0f && wind_ms < 90.0f && wind_dir >= 0.0f && wind_dir <= 360.0f)
+              id(dash)->wind_sample(wind_ms, wind_dir);
+
             // --------------------------------------------------
             // Packet type
             // --------------------------------------------------
@@ -625,49 +683,30 @@ sx126x:
 
             else if (ptype == 14) {
 
-              int tips =
-                  d[3] & 0x7F;
+              // The davis_dash component filters phantom rain and keeps the totals over reboots
+              float added = id(dash)->rain_tips(d[3]);
 
-              if (id(rain_count_prev) >= 0) {
+              if (added > 0.0f) {
 
-                int delta =
-                    tips -
-                    id(rain_count_prev);
+                // Storm: starts again if the last rain was more than 24 h ago
+                uint32_t now_ms = millis();
+                if (id(storm_last_rain_ms) == 0 ||
+                    (now_ms - id(storm_last_rain_ms)) > 86400000UL)
+                  id(storm_mm) = 0.0f;
+                id(storm_mm) += added;
+                id(storm_last_rain_ms) = now_ms;
+                id(davis_rain_storm)->publish_state(id(storm_mm));
 
-                if (delta < 0)
-                  delta += 128;
-
-                if (delta > 0 &&
-                    delta < 10) {
-
-                  id(rain_total_mm) +=
-                      delta * 0.2f;
-
-                  // Storm: starts again if the last rain was more than 24 h ago
-                  uint32_t now_ms = millis();
-                  if (id(storm_last_rain_ms) == 0 ||
-                      (now_ms - id(storm_last_rain_ms)) > 86400000UL)
-                    id(storm_mm) = 0.0f;
-                  id(storm_mm) += delta * 0.2f;
-                  id(storm_last_rain_ms) = now_ms;
-                  id(davis_rain_storm)->publish_state(id(storm_mm));
-
-                  id(davis_rain)
-                    ->publish_state(
-                      id(rain_total_mm)
-                    );
-
-                  ESP_LOGD(
-                    "DAVIS",
-                    "Station %u | Rain: %.1f mm",
-                    unit_id,
-                    id(rain_total_mm)
-                  );
-                }
+                ESP_LOGD(
+                  "DAVIS",
+                  "Station %u | Rain: %.1f mm",
+                  unit_id,
+                  id(dash)->rain_total_mm()
+                );
               }
 
-              id(rain_count_prev) =
-                  tips;
+              if (added > 0.0f || !id(davis_rain).has_state())
+                id(davis_rain)->publish_state(id(dash)->rain_total_mm());
             }
 
             // --------------------------------------------------
@@ -907,12 +946,97 @@ interval:
             t_ok_all, t_exp_all, t_pct_all, t_crc_all, t_miss_all
           );
 
+  # ---- Weather Underground upload (every 5 min, directly from the ESP32) ----
+  - interval: 5min
+    then:
+      - if:
+          condition:
+            lambda: 'return !isnan(id(davis_temp).state) && !isnan(id(davis_hum).state);'
+          then:
+            - http_request.get:
+                url: !lambda |-
+                  char b[600];
+                  float tf = id(davis_temp).state * 1.8f + 32.0f;
+                  float df = isnan(id(davis_dew_point).state) ? tf : id(davis_dew_point).state * 1.8f + 32.0f;
+                  float ws = isnan(id(davis_wind10_avg).state) ? 0 : id(davis_wind10_avg).state * 2.23694f;
+                  float wg = isnan(id(davis_wind10_gust).state) ? ws : id(davis_wind10_gust).state * 2.23694f;
+                  float wd = isnan(id(davis_wind10_dir).state) ? 0 : id(davis_wind10_dir).state;
+                  int n = snprintf(b, sizeof(b),
+                    "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php"
+                    "?ID=%s&PASSWORD=%s&action=updateraw&dateutc=now"
+                    "&tempf=%.1f&humidity=%.0f&dewptf=%.1f&windspeedmph=%.1f&windgustmph=%.1f&winddir=%.0f"
+                    "&rainin=%.3f&dailyrainin=%.3f&softwaretype=davis-esphome",
+                    "${wu_station_id}", "${wu_station_key}",
+                    tf, id(davis_hum).state, df, ws, wg, wd,
+                    id(dash)->rain_hour_mm() / 25.4f, id(dash)->rain_today_mm() / 25.4f);
+                  if (!isnan(id(davis_pressure_sea).state))
+                    snprintf(b + n, sizeof(b) - n, "&baromin=%.2f", id(davis_pressure_sea).state * 0.02953f);
+                  return std::string(b);
+                capture_response: true
+                on_response:
+                  then:
+                    - lambda: |-
+                        ESP_LOGI("UPLOAD", "WU: HTTP %d", response->status_code);
+
+  # ---- AWEKAS upload (every 5 min) ----
+  - interval: 5min
+    then:
+      - if:
+          condition:
+            lambda: 'return !isnan(id(davis_temp).state) && !isnan(id(davis_hum).state) && id(sntp_time).now().is_valid();'
+          then:
+            - http_request.get:
+                url: !lambda |-
+                  char b[300];
+                  auto t = id(sntp_time).now();
+                  float ws = isnan(id(davis_wind10_avg).state) ? 0 : id(davis_wind10_avg).state * 3.6f;
+                  float wd = isnan(id(davis_wind10_dir).state) ? 0 : id(davis_wind10_dir).state;
+                  float pr = isnan(id(davis_pressure_sea).state) ? 0 : id(davis_pressure_sea).state;
+                  snprintf(b, sizeof(b),
+                    "http://data.awekas.at/eingabe_pruefung.php?val=%s;%s;%02d.%02d.%04d;%02d:%02d;%.1f;%.0f;%.1f;%.1f;%.1f;%.0f",
+                    "${awekas_user}", "${awekas_md5}",
+                    t.day_of_month, t.month, t.year, t.hour, t.minute,
+                    id(davis_temp).state, id(davis_hum).state, pr,
+                    id(dash)->rain_today_mm(), ws, wd);
+                  return std::string(b);
+                capture_response: true
+                on_response:
+                  then:
+                    - lambda: |-
+                        ESP_LOGI("UPLOAD", "AWEKAS: HTTP %d", response->status_code);
+
+
 binary_sensor:
 
   - platform: template
     name: "Davis Battery Low"
     id: davis_battery_low
     device_class: battery
+
+  - platform: template
+    name: "Davis Frost Warning"
+    id: davis_frost
+    device_class: cold
+    lambda: |-
+      if (isnan(id(davis_temp).state)) return {};
+      float td = id(davis_dew_point).state;
+      return id(davis_temp).state < 0.0f || (id(davis_temp).state < 3.0f && !isnan(td) && td < 0.0f);
+
+  - platform: template
+    name: "Davis Fog Warning"
+    id: davis_fog
+    icon: mdi:weather-fog
+    lambda: |-
+      if (isnan(id(davis_temp).state) || isnan(id(davis_hum).state) || isnan(id(davis_dew_point).state)) return {};
+      return id(davis_hum).state >= 93.0f && (id(davis_temp).state - id(davis_dew_point).state) < 1.0f;
+
+  - platform: template
+    name: "Davis Sultry Warning"
+    id: davis_sultry
+    device_class: heat
+    lambda: |-
+      if (isnan(id(davis_temp).state) || isnan(id(davis_dew_point).state)) return {};
+      return id(davis_dew_point).state >= 16.0f && id(davis_temp).state >= 22.0f;
 
 sensor:
 
@@ -1085,6 +1209,241 @@ sensor:
       float vp = powf(v, 0.16f);
       return 13.12f + 0.6215f * t - 11.37f * vp + 0.3965f * t * vp;
 
+  - platform: homeassistant
+    id: ha_p_studeerkamer
+    entity_id: sensor.sonoff_studeerkamer_pressure
+    internal: true
+
+  - platform: homeassistant
+    id: ha_p_badkamer_1
+    entity_id: sensor.sonoff_badkamer_1_pressure
+    internal: true
+
+  - platform: homeassistant
+    id: ha_p_garage
+    entity_id: sensor.sonoff_garage_pressure
+    internal: true
+
+  - platform: homeassistant
+    id: ha_p_washok
+    entity_id: sensor.sonoff_washok_pressure
+    internal: true
+
+  - platform: homeassistant
+    id: ha_p_zolder
+    entity_id: sensor.sonoff_zolder_pressure
+    internal: true
+
+  - platform: homeassistant
+    id: ha_p_hal
+    entity_id: sensor.sonoff_hal_pressure
+    internal: true
+
+  - platform: homeassistant
+    id: ha_p_woonkamer
+    entity_id: sensor.sonoff_woonkamer_pressure
+    internal: true
+
+  - platform: homeassistant
+    id: ha_p_meterkast
+    entity_id: sensor.sonoff_meterkast_pressure
+    internal: true
+
+  - platform: homeassistant
+    id: ha_p_freek
+    entity_id: sensor.sonoff_freek_pressure
+    internal: true
+
+  - platform: template
+    name: "Davis Pressure (average Sonoff)"
+    id: davis_pressure_mean
+    unit_of_measurement: "hPa"
+    device_class: atmospheric_pressure
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      // Mean of all Sonoff pressure sensors that currently report a plausible value
+      float sum = 0; int n = 0;
+      sensor::Sensor *l[] = {id(ha_p_studeerkamer), id(ha_p_badkamer_1), id(ha_p_garage), id(ha_p_washok),
+                             id(ha_p_zolder), id(ha_p_hal), id(ha_p_woonkamer), id(ha_p_meterkast), id(ha_p_freek)};
+      for (auto *x : l) {
+        if (x->has_state() && !isnan(x->state) && x->state > 850 && x->state < 1100) { sum += x->state; n++; }
+      }
+      if (n == 0) return NAN;
+      return sum / n;
+
+  - platform: template
+    name: "Davis Pressure Sea Level"
+    id: davis_pressure_sea
+    unit_of_measurement: "hPa"
+    device_class: atmospheric_pressure
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      // QNH from station pressure and altitude (substitution altitude_m)
+      if (isnan(id(davis_pressure_mean).state)) return NAN;
+      const float h = ${altitude_m};
+      return id(davis_pressure_mean).state * powf(1.0f - 0.0065f * h / 288.15f, -5.255f);
+
+  - platform: template
+    name: "Davis Pressure Change 3h"
+    id: davis_pressure_change_3h
+    unit_of_measurement: "hPa"
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: mdi:gauge
+    update_interval: 5min
+    lambda: |-
+      float now = id(davis_pressure_sea).state;
+      float then = id(dash)->series_ago(5, 180);
+      if (isnan(now) || isnan(then)) return NAN;
+      return now - then;
+
+  - platform: template
+    name: "Davis Feels Like"
+    id: davis_feels_like
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(davis_temp).state)) return NAN;
+      float t = id(davis_temp).state;
+      if (!isnan(id(davis_wind_speed).state) && t <= 10.0f && id(davis_wind_speed).state * 3.6f > 4.8f)
+        return id(davis_wind_chill).state;
+      if (t >= 26.7f && !isnan(id(davis_heat_index).state)) return id(davis_heat_index).state;
+      return t;
+
+  - platform: template
+    name: "Davis VPD"
+    id: davis_vpd
+    unit_of_measurement: "kPa"
+    device_class: pressure
+    state_class: measurement
+    accuracy_decimals: 2
+    icon: mdi:water-percent
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(davis_temp).state) || isnan(id(davis_hum).state)) return NAN;
+      float t = id(davis_temp).state;
+      float es = 0.6108f * expf(17.27f * t / (t + 237.3f));
+      return es * (1.0f - id(davis_hum).state / 100.0f);
+
+  - platform: template
+    name: "Davis Cloud Base"
+    id: davis_cloud_base
+    unit_of_measurement: "m"
+    state_class: measurement
+    accuracy_decimals: 0
+    icon: mdi:cloud-arrow-up
+    update_interval: 30s
+    lambda: |-
+      if (isnan(id(davis_temp).state) || isnan(id(davis_dew_point).state)) return NAN;
+      float d = id(davis_temp).state - id(davis_dew_point).state;
+      return d < 0 ? 0 : d * 125.0f;
+
+  - platform: template
+    name: "Davis Rain Last Hour"
+    id: davis_rain_hour
+    unit_of_measurement: "mm"
+    device_class: precipitation
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      return id(dash)->rain_hour_mm();
+
+  - platform: template
+    name: "Davis Rain Today"
+    id: davis_rain_today
+    unit_of_measurement: "mm"
+    device_class: precipitation
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      return id(dash)->rain_today_mm();
+
+  - platform: template
+    name: "Davis Rain Yesterday"
+    id: davis_rain_yesterday
+    unit_of_measurement: "mm"
+    device_class: precipitation
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      return id(dash)->rain_yesterday_mm();
+
+  - platform: template
+    name: "Davis Rain Week"
+    id: davis_rain_week
+    unit_of_measurement: "mm"
+    device_class: precipitation
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      return id(dash)->rain_week_mm();
+
+  - platform: template
+    name: "Davis Rain Month"
+    id: davis_rain_month
+    unit_of_measurement: "mm"
+    device_class: precipitation
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      return id(dash)->rain_month_mm();
+
+  - platform: template
+    name: "Davis Rain Year"
+    id: davis_rain_year
+    unit_of_measurement: "mm"
+    device_class: precipitation
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      return id(dash)->rain_year_mm();
+
+  - platform: template
+    name: "Davis Wind 10 min Average"
+    id: davis_wind10_avg
+    unit_of_measurement: "m/s"
+    device_class: wind_speed
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 30s
+    lambda: |-
+      return id(dash)->wind10_avg();
+
+  - platform: template
+    name: "Davis Wind 10 min Direction"
+    id: davis_wind10_dir
+    unit_of_measurement: "°"
+    state_class: measurement
+    accuracy_decimals: 0
+    icon: mdi:compass-outline
+    update_interval: 30s
+    lambda: |-
+      return id(dash)->wind10_dir();
+
+  - platform: template
+    name: "Davis Wind 10 min Gust"
+    id: davis_wind10_gust
+    unit_of_measurement: "m/s"
+    device_class: wind_speed
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 30s
+    lambda: |-
+      return id(dash)->wind10_gust();
+
 text_sensor:
 
   - platform: template
@@ -1118,3 +1477,17 @@ text_sensor:
       );
 
       return std::string(buffer);
+
+  - platform: template
+    name: "Davis Weather Trend"
+    id: davis_weather_trend
+    icon: mdi:chart-line
+    update_interval: 5min
+    lambda: |-
+      float c = id(davis_pressure_change_3h).state;
+      if (isnan(c)) return std::string("Onvoldoende data");
+      if (c >= 6.0f)  return std::string("Snel stijgend");
+      if (c >= 1.6f)  return std::string("Stijgend");
+      if (c > -1.6f)  return std::string("Stabiel");
+      if (c > -6.0f)  return std::string("Dalend");
+      return std::string("Snel dalend");
