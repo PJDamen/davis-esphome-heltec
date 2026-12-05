@@ -89,6 +89,9 @@ davis_dash:
   text_tiles:
     - {sensor: davis_wind_dir_combined, label: "Windrichting"}
     - {sensor: davis_weather_trend, label: "Weertrend"}
+  buttons:
+    - {sensor: btn_upload_wu, label: "Upload WU"}
+    - {sensor: btn_upload_awekas, label: "Upload AWEKAS"}
   warnings:
     - {sensor: davis_frost, label: "Vorst"}
     - {sensor: davis_fog, label: "Mist"}
@@ -946,8 +949,15 @@ interval:
             t_ok_all, t_exp_all, t_pct_all, t_crc_all, t_miss_all
           );
 
-  # ---- Weather Underground upload (every 5 min, directly from the ESP32) ----
+  # Uploads run every 5 min and on the buttons (scripts upload_wu / upload_awekas)
   - interval: 5min
+    then:
+      - script.execute: upload_wu
+      - script.execute: upload_awekas
+
+script:
+  - id: upload_wu
+    mode: single
     then:
       - if:
           condition:
@@ -978,8 +988,8 @@ interval:
                     - lambda: |-
                         ESP_LOGI("UPLOAD", "WU: HTTP %d", response->status_code);
 
-  # ---- AWEKAS upload (every 5 min) ----
-  - interval: 5min
+  - id: upload_awekas
+    mode: single
     then:
       - if:
           condition:
@@ -1005,6 +1015,20 @@ interval:
                     - lambda: |-
                         ESP_LOGI("UPLOAD", "AWEKAS: HTTP %d", response->status_code);
 
+button:
+  - platform: template
+    name: "Davis Upload Weather Underground"
+    id: btn_upload_wu
+    icon: mdi:cloud-upload
+    on_press:
+      - script.execute: upload_wu
+
+  - platform: template
+    name: "Davis Upload AWEKAS"
+    id: btn_upload_awekas
+    icon: mdi:cloud-upload
+    on_press:
+      - script.execute: upload_awekas
 
 binary_sensor:
 

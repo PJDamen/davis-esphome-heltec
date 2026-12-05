@@ -31,6 +31,7 @@ canvas{width:100%;height:240px;display:block;touch-action:none}
 </style></head><body>
 <header><h1 id="ttl">Weerstation</h1><span class="sub" id="upd">laden...</span></header>
 <div class="chips" id="warn"></div>
+<div class="bar" id="btn"></div>
 <div class="grid" id="tiles"></div>
 <div class="box">
 <div class="bar" id="rng">
@@ -51,6 +52,8 @@ function loadData(){
   $("ttl").textContent=d.title;document.title=d.title;
   var w=$("warn");w.textContent="";
   d.warn.forEach(function(x){w.appendChild(ce("span","chip"+(x.on?" on":""),x.l))});
+  var bb=$("btn");if(!bb.childNodes.length)d.btn.forEach(function(l,i){var b=ce("button","",l);b.onclick=function(){b.disabled=true;
+   fetch("/api/press?i="+i,{method:"POST"}).then(function(r){b.textContent=r.ok?l+" ✓":l+" ✗"}).catch(function(){b.textContent=l+" ✗"}).then(function(){setTimeout(function(){b.textContent=l;b.disabled=false},2500)})};bb.appendChild(b)});
   var g=$("tiles");g.textContent="";
   d.tiles.forEach(function(x){var t=ce("div","t");t.appendChild(ce("div","l",x.l));
    var v=ce("div","v",x.v===null?"-":String(x.v));if(x.v!==null&&x.u)v.appendChild(ce("span","u",x.u));t.appendChild(v);g.appendChild(t)});

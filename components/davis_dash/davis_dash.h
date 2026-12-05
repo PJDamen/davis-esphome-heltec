@@ -10,6 +10,7 @@
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
+#include "esphome/components/button/button.h"
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 
@@ -69,6 +70,8 @@ class DavisDash : public Component, public AsyncWebHandler {
     this->warnings_.push_back({s, label});
   }
 
+  void add_button(button::Button *b, const std::string &label) { this->buttons_.push_back({b, label}); }
+
   void setup() override;
   void loop() override;
   void on_shutdown() override;
@@ -112,6 +115,10 @@ class DavisDash : public Component, public AsyncWebHandler {
     text_sensor::TextSensor *s;
     std::string label;
   };
+  struct BtnDef {
+    button::Button *b;
+    std::string label;
+  };
   struct WarnDef {
     binary_sensor::BinarySensor *s;
     std::string label;
@@ -139,6 +146,7 @@ class DavisDash : public Component, public AsyncWebHandler {
   std::vector<TileDef> tiles_;
   std::vector<TextTileDef> text_tiles_;
   std::vector<WarnDef> warnings_;
+  std::vector<BtnDef> buttons_;
 
   Tier tiers_[NTIER];
   int16_t d0_[NSER][288];

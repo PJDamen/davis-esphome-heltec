@@ -475,11 +475,13 @@ float DavisDash::series_ago(int series, int minutes) const {
 // ---------------------------------------------------------------- web
 
 bool DavisDash::canHandle(AsyncWebServerRequest *request) const {
-  if (request->method() != HTTP_GET)
-    return false;
   char buf[AsyncWebServerRequest::URL_BUF_SIZE];
   StringRef u = request->url_to(buf);
   std::string url(u.c_str(), u.size());
+  if (request->method() == HTTP_POST)
+    return url == "/api/press";
+  if (request->method() != HTTP_GET)
+    return false;
   return url == "/dash" || url == "/api/data" || url == "/api/hist";
 }
 
@@ -549,6 +551,14 @@ std::string DavisDash::data_json_() {
     o += (w.s->has_state() && w.s->state) ? "true" : "false";
     o += '}';
   }
+  o += "],\"btn\":[";
+  first = true;
+  for (auto &b : this->buttons_) {
+    if (!first)
+      o += ',';
+    first = false;
+    append_str(o, b.label);
+  }
   o += "]}";
   return o;
 }
@@ -590,6 +600,17 @@ void DavisDash::handleRequest(AsyncWebServerRequest *request) {
   StringRef u = request->url_to(buf);
   std::string url(u.c_str(), u.size());
 
+  if (url == "/api/press") {
+    std::string a = request->arg("i");
+    int i = a.empty() ? -1 : atoi(a.c_str());
+    if (i < 0 || i >= (int) this->buttons_.size()) {
+      request->send(request->beginResponse(400, "text/plain", "bad index"));
+      return;
+    }
+    this->buttons_[i].b->press();
+    request->send(request->beginResponse(200, "text/plain", "ok"));
+    return;
+  }
   if (url == "/dash") {
     AsyncWebServerResponse *resp =
         request->beginResponse(200, "text/html", reinterpret_cast<const uint8_t *>(DASH_HTML), sizeof(DASH_HTML) - 1);

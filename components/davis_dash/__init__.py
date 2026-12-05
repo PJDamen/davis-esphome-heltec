@@ -1,6 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import binary_sensor, sensor, text_sensor
+from esphome.components import binary_sensor, button, sensor, text_sensor
 from esphome.components import time as time_
 from esphome.const import CONF_ID, CONF_TIME_ID, CONF_UNIT_OF_MEASUREMENT
 
@@ -18,6 +18,7 @@ CONF_PRESSURE = "pressure"
 CONF_TILES = "tiles"
 CONF_TEXT_TILES = "text_tiles"
 CONF_WARNINGS = "warnings"
+CONF_BUTTONS = "buttons"
 CONF_SENSOR = "sensor"
 CONF_LABEL = "label"
 CONF_DECIMALS = "decimals"
@@ -44,6 +45,13 @@ WARNING_SCHEMA = cv.Schema(
     }
 )
 
+BUTTON_SCHEMA = cv.Schema(
+    {
+        cv.Required(CONF_SENSOR): cv.use_id(button.Button),
+        cv.Required(CONF_LABEL): cv.string,
+    }
+)
+
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(DavisDash),
@@ -57,6 +65,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_TILES, default=[]): cv.ensure_list(TILE_SCHEMA),
         cv.Optional(CONF_TEXT_TILES, default=[]): cv.ensure_list(TEXT_TILE_SCHEMA),
         cv.Optional(CONF_WARNINGS, default=[]): cv.ensure_list(WARNING_SCHEMA),
+        cv.Optional(CONF_BUTTONS, default=[]): cv.ensure_list(BUTTON_SCHEMA),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -89,3 +98,6 @@ async def to_code(config):
     for t in config[CONF_WARNINGS]:
         s = await cg.get_variable(t[CONF_SENSOR])
         cg.add(var.add_warning(s, t[CONF_LABEL]))
+    for t in config[CONF_BUTTONS]:
+        s = await cg.get_variable(t[CONF_SENSOR])
+        cg.add(var.add_button(s, t[CONF_LABEL]))
