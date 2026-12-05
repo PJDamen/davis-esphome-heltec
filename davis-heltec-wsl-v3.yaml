@@ -28,6 +28,7 @@ esp32:
     type: esp-idf
     advanced:
       flash_chip: gd  # the board's flash chip (ESPHome saves IRAM with this)
+      loop_task_stack_size: 16384  # HTTPS uploads (TLS) run on the loop task and overflow the default 8 KB
 
 logger:
   level: INFO
