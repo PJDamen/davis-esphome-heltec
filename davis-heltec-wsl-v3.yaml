@@ -970,15 +970,17 @@ script:
                   float df = isnan(id(davis_dew_point).state) ? tf : id(davis_dew_point).state * 1.8f + 32.0f;
                   float ws = isnan(id(davis_wind10_avg).state) ? 0 : id(davis_wind10_avg).state * 2.23694f;
                   float wg = isnan(id(davis_wind10_gust).state) ? ws : id(davis_wind10_gust).state * 2.23694f;
-                  float wd = isnan(id(davis_wind10_dir).state) ? 0 : id(davis_wind10_dir).state;
+                  float wd = id(davis_wind10_dir).state;
                   int n = snprintf(b, sizeof(b),
                     "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php"
                     "?ID=%s&PASSWORD=%s&action=updateraw&dateutc=now"
-                    "&tempf=%.1f&humidity=%.0f&dewptf=%.1f&windspeedmph=%.1f&windgustmph=%.1f&winddir=%.0f"
+                    "&tempf=%.1f&humidity=%.0f&dewptf=%.1f&windspeedmph=%.1f&windgustmph=%.1f"
                     "&rainin=%.3f&dailyrainin=%.3f&softwaretype=davis-esphome",
                     "${wu_station_id}", "${wu_station_key}",
-                    tf, id(davis_hum).state, df, ws, wg, wd,
+                    tf, id(davis_hum).state, df, ws, wg,
                     id(dash)->rain_hour_mm() / 25.4f, id(dash)->rain_today_mm() / 25.4f);
+                  if (!isnan(wd))
+                    n += snprintf(b + n, sizeof(b) - n, "&winddir=%.0f", wd);
                   if (!isnan(id(davis_pressure_sea).state))
                     snprintf(b + n, sizeof(b) - n, "&baromin=%.2f", id(davis_pressure_sea).state * 0.02953f);
                   return std::string(b);
@@ -997,18 +999,35 @@ script:
           then:
             - http_request.get:
                 url: !lambda |-
-                  char b[300];
-                  auto t = id(sntp_time).now();
-                  float ws = isnan(id(davis_wind10_avg).state) ? 0 : id(davis_wind10_avg).state * 3.6f;
-                  float wd = isnan(id(davis_wind10_dir).state) ? 0 : id(davis_wind10_dir).state;
-                  float pr = isnan(id(davis_pressure_sea).state) ? 0 : id(davis_pressure_sea).state;
-                  snprintf(b, sizeof(b),
-                    "http://data.awekas.at/eingabe_pruefung.php?val=%s;%s;%02d.%02d.%04d;%02d:%02d;%.1f;%.0f;%.1f;%.1f;%.1f;%.0f",
-                    "${awekas_user}", "${awekas_md5}",
-                    t.day_of_month, t.month, t.year, t.hour, t.minute,
-                    id(davis_temp).state, id(davis_hum).state, pr,
-                    id(dash)->rain_today_mm(), ws, wd);
-                  return std::string(b);
+                  // AWEKAS "val" string, 25 semicolon-separated positions (empty = not available)
+                  auto t = id(sntp_time).now();  // local time (Europe/Amsterdam)
+                  auto f = [](float v, const char *fmt) -> std::string {
+                    if (isnan(v)) return std::string();
+                    char x[24];
+                    snprintf(x, sizeof(x), fmt, v);
+                    return std::string(x);
+                  };
+                  char head[64];
+                  snprintf(head, sizeof(head), "%02d.%02d.%04d;%02d:%02d", t.day_of_month, t.month, t.year, t.hour, t.minute);
+                  float c3 = id(davis_pressure_change_3h).state;
+                  std::string tend = isnan(c3) ? "" : (c3 >= 6.0f ? "2" : c3 >= 1.6f ? "1" : c3 > -1.6f ? "0" : c3 > -6.0f ? "-1" : "-2");
+                  float ws = id(davis_wind10_avg).state, wg = id(davis_wind10_gust).state;
+                  std::string u = "http://data.awekas.at/eingabe_pruefung.php?val=";
+                  u += "${awekas_user};${awekas_md5};";                    // 1,2
+                  u += head; u += ';';                                      // 3,4
+                  u += f(id(davis_temp).state, "%.1f") + ';';               // 5
+                  u += f(id(davis_hum).state, "%.0f") + ';';                // 6
+                  u += f(id(davis_pressure_sea).state, "%.1f") + ';';       // 7
+                  u += f(id(dash)->rain_today_mm(), "%.1f") + ';';          // 8
+                  u += f(isnan(ws) ? NAN : ws * 3.6f, "%.1f") + ';';        // 9
+                  u += f(id(davis_wind10_dir).state, "%.0f") + ';';         // 10
+                  u += ";;;en;";                                            // 11,12,13,14
+                  u += tend + ';';                                          // 15
+                  u += f(isnan(wg) ? NAN : wg * 3.6f, "%.1f") + ';';        // 16
+                  u += ";;;;;";                                             // 17-21 (empty)
+                  u += f(id(davis_rain_rate).state, "%.1f") + ';';          // 22
+                  u += "davis-esphome;;";                                   // 23,24 (25 empty)
+                  return u;
                 capture_response: true
                 on_response:
                   then:
