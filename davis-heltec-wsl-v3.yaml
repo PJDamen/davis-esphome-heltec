@@ -26,6 +26,8 @@ esp32:
   flash_size: 8MB
   framework:
     type: esp-idf
+    advanced:
+      flash_chip: gd  # the board's flash chip (ESPHome saves IRAM with this)
 
 logger:
   level: INFO
