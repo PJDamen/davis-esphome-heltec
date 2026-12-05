@@ -891,23 +891,23 @@ interval:
             868.437250f
           };
 
-          uint32_t w_ok_all = 0;
-          uint32_t w_crc_all = 0;
-          uint32_t w_miss_all = 0;
-          uint32_t t_ok_all = 0;
-          uint32_t t_crc_all = 0;
-          uint32_t t_miss_all = 0;
+          unsigned int w_ok_all = 0;
+          unsigned int w_crc_all = 0;
+          unsigned int w_miss_all = 0;
+          unsigned int t_ok_all = 0;
+          unsigned int t_crc_all = 0;
+          unsigned int t_miss_all = 0;
 
           for (int i = 0; i < 5; i++) {
-            uint32_t w_ok = id(davis_hop_valid_window)[i];
-            uint32_t w_crc = id(davis_hop_crc_bad_window)[i];
-            uint32_t w_miss = id(davis_hop_missed_window)[i];
-            uint32_t w_exp = w_ok + w_crc + w_miss;
+            unsigned int w_ok = id(davis_hop_valid_window)[i];
+            unsigned int w_crc = id(davis_hop_crc_bad_window)[i];
+            unsigned int w_miss = id(davis_hop_missed_window)[i];
+            unsigned int w_exp = w_ok + w_crc + w_miss;
 
-            uint32_t t_ok = id(davis_hop_valid_total)[i];
-            uint32_t t_crc = id(davis_hop_crc_bad_total)[i];
-            uint32_t t_miss = id(davis_hop_missed_total)[i];
-            uint32_t t_exp = t_ok + t_crc + t_miss;
+            unsigned int t_ok = id(davis_hop_valid_total)[i];
+            unsigned int t_crc = id(davis_hop_crc_bad_total)[i];
+            unsigned int t_miss = id(davis_hop_missed_total)[i];
+            unsigned int t_exp = t_ok + t_crc + t_miss;
 
             float w_pct = w_exp > 0
                 ? 100.0f * w_ok / w_exp : 0.0f;
@@ -934,8 +934,8 @@ interval:
             id(davis_hop_missed_window)[i] = 0;
           }
 
-          uint32_t w_exp_all = w_ok_all + w_crc_all + w_miss_all;
-          uint32_t t_exp_all = t_ok_all + t_crc_all + t_miss_all;
+          unsigned int w_exp_all = w_ok_all + w_crc_all + w_miss_all;
+          unsigned int t_exp_all = t_ok_all + t_crc_all + t_miss_all;
 
           float w_pct_all = w_exp_all > 0
               ? 100.0f * w_ok_all / w_exp_all : 0.0f;
