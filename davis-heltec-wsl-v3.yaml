@@ -39,7 +39,7 @@ api:
 
 ota:
   - platform: esphome
-    password: !secret ota_password
+    encryption:  # uses the same key as the API (api_key_weerstation)
 
 wifi:
   ssid: !secret wifi_ssid
