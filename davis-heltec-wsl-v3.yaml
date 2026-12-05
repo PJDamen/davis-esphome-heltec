@@ -33,6 +33,8 @@ esp32:
 logger:
   level: INFO
   hardware_uart: UART0
+  logs:
+    component: ERROR   # verbergt de onschuldige 'http_request took a long time' melding
 
 api:
   encryption:
